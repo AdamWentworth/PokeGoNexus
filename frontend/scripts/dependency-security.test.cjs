@@ -106,6 +106,15 @@ test('Jest applies coverage thresholds to matching files with the patched glob',
   assert.equal(reporter.getLastError(), undefined);
 });
 
+test('mobile SVG styling matches selectors through the patched css-what parser', () => {
+  const svgRequire = createRequire(require.resolve('react-native-svg'));
+  const matches = svgRequire('css-select').compile('svg > path.icon:not(.hidden)');
+  const parent = { type: 'tag', name: 'svg' };
+  const icon = { type: 'tag', name: 'path', parent };
+  assert.equal(matches({ ...icon, attribs: { class: 'icon' } }), true);
+  assert.equal(matches({ ...icon, attribs: { class: 'icon hidden' } }), false);
+});
+
 test('fast-uri normalizes percent-encoded hostname case consistently', () => {
   const uri = require('fast-uri');
   assert.equal(uri.parse('//%41.com').host, 'a.com');
