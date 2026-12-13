@@ -19,7 +19,7 @@
     "@faker-js/faker": "^10.5.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
-    "mongodb": "^7.2.0",
+    "mongodb": "^7.9.1",
     "mysql2": "^3.23.1"
   }
 }

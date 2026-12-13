@@ -1,0 +1,16 @@
+diff --git a/node_modules/jest-runtime/build/helpers.js b/node_modules/jest-runtime/build/helpers.js
+--- a/node_modules/jest-runtime/build/helpers.js
++++ b/node_modules/jest-runtime/build/helpers.js
+@@ -17,4 +17,4 @@
+ function _glob() {
+-  const data = _interopRequireDefault(require('glob'));
++  const data = require('glob');
+   _glob = function () {
+     return data;
+@@ -108,5 +108,5 @@
+       const slashedDirname = (0, _slash().default)(dirname);
+       const matches = _glob()
+-        .default.sync(`${pathToModule}.*`)
++        .sync(`${pathToModule}.*`, {windowsPathsNoEscape: true})
+         .map(match => (0, _slash().default)(match))
+         .map(match => {

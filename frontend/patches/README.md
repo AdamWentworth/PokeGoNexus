@@ -5,6 +5,15 @@ Install from `frontend/` with `npm ci`. The root postinstall runs
 `npm run test:dependency-security` exercises the installed dependencies and is
 required by the web and mobile CI workflows.
 
+## Jest 29.7.0 and glob 14
+
+The workspace overrides the legacy glob versions affected by
+[GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g).
+The test-exclude override replaces its callback-based glob usage. Jest 29
+also needs the named sync export and Windows path handling for project
+discovery, missing-module suggestions and coverage thresholds. Remove the
+three Jest patches once the Expo preset and mobile tests move to Jest 30.
+
 ## node-forge 1.4.4
 
 The workspace pins node-forge 1.4.4, which fixes

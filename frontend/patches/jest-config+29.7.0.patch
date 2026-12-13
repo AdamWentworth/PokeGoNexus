@@ -1,0 +1,10 @@
+diff --git a/node_modules/jest-config/build/normalize.js b/node_modules/jest-config/build/normalize.js
+--- a/node_modules/jest-config/build/normalize.js
++++ b/node_modules/jest-config/build/normalize.js
+@@ -783,5 +783,5 @@
+             // for the future resolution.
+             const globMatches =
+-              typeof project === 'string' ? (0, _glob().sync)(project) : [];
++              typeof project === 'string' ? (0, _glob().sync)(project, {windowsPathsNoEscape: true}) : [];
+             return projects.concat(globMatches.length ? globMatches : project);
+           }, []);

@@ -83,6 +83,29 @@ test('installed minimatch consumers retain brace expansion compatibility', () =>
   }
 });
 
+test('Jest expands project globs and finds sibling files with the patched glob', async () => {
+  const rootDir = path.resolve(__dirname, '..');
+  const { normalize } = require('jest-config');
+  const { options } = await normalize({ rootDir, projects: [path.join(rootDir, 'apps', '*')] }, {});
+  assert.ok(options.projects.includes(path.join(rootDir, 'apps', 'mobile')));
+
+  const jestRequire = createRequire(require.resolve('jest-runtime'));
+  const { findSiblingsWithFileExtension } = jestRequire('./helpers.js');
+  const suggestion = findSiblingsWithFileExtension(['js'], __filename, '../package');
+  assert.match(suggestion, /package\.json/);
+});
+
+test('Jest applies coverage thresholds to matching files with the patched glob', () => {
+  const { CoverageReporter } = require('@jest/reporters');
+  const coverage = require('istanbul-lib-coverage');
+  const map = coverage.createCoverageMap({});
+  map.addFileCoverage(coverage.createFileCoverage(__filename));
+  const coverageThreshold = { [path.join(__dirname, '*.test.cjs')]: { lines: 0 } };
+  const reporter = new CoverageReporter({ coverageThreshold }, {});
+  reporter._checkThreshold(map);
+  assert.equal(reporter.getLastError(), undefined);
+});
+
 test('fast-uri normalizes percent-encoded hostname case consistently', () => {
   const uri = require('fast-uri');
   assert.equal(uri.parse('//%41.com').host, 'a.com');

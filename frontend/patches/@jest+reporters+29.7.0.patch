@@ -1,0 +1,16 @@
+diff --git a/node_modules/@jest/reporters/build/CoverageReporter.js b/node_modules/@jest/reporters/build/CoverageReporter.js
+--- a/node_modules/@jest/reporters/build/CoverageReporter.js
++++ b/node_modules/@jest/reporters/build/CoverageReporter.js
+@@ -28,4 +28,4 @@
+ function _glob() {
+-  const data = _interopRequireDefault(require('glob'));
++  const data = require('glob');
+   _glob = function () {
+     return data;
+@@ -373,5 +373,5 @@
+               if (filesByGlob[absoluteThresholdGroup] === undefined) {
+                 filesByGlob[absoluteThresholdGroup] = _glob()
+-                  .default.sync(absoluteThresholdGroup)
++                  .sync(absoluteThresholdGroup, {windowsPathsNoEscape: true})
+                   .map(filePath => path().resolve(filePath));
+               }
