@@ -1,5 +1,4 @@
 const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -11,10 +10,13 @@ const {
 } = require('./caughtRarityModel');
 const { readRaritySource } = require('./raritySource');
 
-const catalog = JSON.parse(fs.readFileSync(
-  process.env.POKEMON_CATALOG_PATH || path.join('/tmp', 'pgn-pokemon-catalog.json'),
-  'utf8'
-));
+const catalog = process.env.POKEMON_CATALOG_PATH
+  ? JSON.parse(fs.readFileSync(process.env.POKEMON_CATALOG_PATH, 'utf8'))
+  : require('./fixtures/rarityCatalog');
+const { targets } = buildCaughtRarityModel(catalog, {
+  now: Date.parse('2026-07-27T12:00:00Z'),
+});
+const byId = new Map(targets.map((target) => [target.variantId, target]));
 
 test('treats source zeroes as unknown instead of zero ownership', () => {
   const rows = readRaritySource();
@@ -29,7 +31,6 @@ test('converts survey percentages to the 1000-user fake population', () => {
 });
 
 test('maps rare costumes and forms to canonical catalog variants', () => {
-  const model = buildCaughtRarityModel(catalog);
   const expected = new Map([
     ['0172-ash_shiny', 'Original Ash Pichu'],
     ['0025-libre_shiny', 'Pikachu Libre'],
@@ -38,7 +39,7 @@ test('maps rare costumes and forms to canonical catalog variants', () => {
     ['2306-shiny', 'Unown (C)'],
   ]);
   for (const [variantId, sourceName] of expected) {
-    const target = model.targets.find((candidate) => (
+    const target = targets.find((candidate) => (
       candidate.variantId === variantId && candidate.sourceName === sourceName
     ));
     assert.ok(target, `${sourceName} should map to ${variantId}`);
@@ -46,8 +47,6 @@ test('maps rare costumes and forms to canonical catalog variants', () => {
 });
 
 test('keeps independently surveyed Unown forms distinct', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
-  const byId = new Map(targets.map((target) => [target.variantId, target]));
   assert.equal(byId.get('2330-shiny').sourceName, 'Unown (!)');
   assert.equal(byId.get('2330-shiny').targetOwners, 25);
   assert.equal(byId.get('2307-shiny').sourceName, 'Unown (D)');
@@ -55,7 +54,6 @@ test('keeps independently surveyed Unown forms distinct', () => {
 });
 
 test('keeps independently surveyed forms and costumes from spilling onto siblings', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
   const expected = new Map([
     ['0172-beanie_shiny', 'Beanie Pichu'],
     ['2238-shiny', 'Sensu Oricorio'],
@@ -91,7 +89,6 @@ test('keeps independently surveyed forms and costumes from spilling onto sibling
 });
 
 test('does not spread named costume surveys onto ordinary evolution-family members', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
   const forbiddenSourcesByVariant = new Map([
     ['0025-shiny', 'Cherry Blossom Hat Pikachu'],
     ['0026-shiny', 'Cherry Blossom Hat Pikachu'],
@@ -110,9 +107,6 @@ test('does not spread named costume surveys onto ordinary evolution-family membe
 });
 
 test('applies family survey evidence only to the exact named collectible', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
-  const byId = new Map(targets.map((target) => [target.variantId, target]));
-
   assert.equal(byId.get('0960-shiny').sourceName, 'Wiglett');
   assert.equal(byId.get('0961-shiny').sourceName, null);
   assert.equal(byId.get('0650-shiny_shadow').sourceName, 'Shadow Chespin');
@@ -126,7 +120,6 @@ test('applies family survey evidence only to the exact named collectible', () =>
 });
 
 test('models every released shadow costume above top-tier rarity', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
   const shadowCostumes = targets.filter((target) => (
     target.kind === 'shadow_costume' || target.kind === 'shiny_shadow_costume'
   ));
@@ -138,8 +131,6 @@ test('models every released shadow costume above top-tier rarity', () => {
 });
 
 test('keeps shiny counterparts materially rarer than non-shiny equivalents', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
-  const byId = new Map(targets.map((target) => [target.variantId, target]));
   for (const target of targets.filter((candidate) => candidate.shiny)) {
     const nonShinyId = target.variantId
       .replace('-shiny_', '-')
@@ -156,7 +147,6 @@ test('keeps shiny counterparts materially rarer than non-shiny equivalents', () 
 });
 
 test('keeps ordinary collectible categories out of artificial top rarity', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
   for (const target of targets.filter((candidate) => !candidate.shiny)) {
     const floor = NON_SHINY_OWNER_FLOORS[target.kind];
     if (floor === undefined) continue;
@@ -168,11 +158,6 @@ test('keeps ordinary collectible categories out of artificial top rarity', () =>
 });
 
 test('treats ordinary costumes and historically boosted shinies as common', () => {
-  const { targets } = buildCaughtRarityModel(catalog, {
-    now: Date.parse('2026-07-27T12:00:00Z'),
-  });
-  const byId = new Map(targets.map((target) => [target.variantId, target]));
-
   assert.ok(byId.get('0025-team_instinct_hat_default').targetOwners >= 700);
   assert.ok(byId.get('0302-shiny').targetOwners >= 250);
   assert.ok(
@@ -182,9 +167,6 @@ test('treats ordinary costumes and historically boosted shinies as common', () =
 });
 
 test('does not infer shiny Gigantamax availability from species shininess', () => {
-  const { targets } = buildCaughtRarityModel(catalog, {
-    now: Date.parse('2026-07-27T12:00:00Z'),
-  });
   const ids = new Set(targets.map((target) => target.variantId));
 
   assert.equal(ids.has('0812-shiny_gigantamax'), false);
@@ -196,7 +178,6 @@ test('does not infer shiny Gigantamax availability from species shininess', () =
 });
 
 test('preserves empirical shiny ownership and raises underestimated non-shiny baselines', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
   const shiny = targets.find((target) => target.variantId === '0861-shiny_gigantamax');
   const regular = targets.find((target) => target.variantId === '0861-gigantamax');
   assert.equal(shiny?.sourceName, 'Gigantamax Grimmsnarl');
@@ -205,7 +186,6 @@ test('preserves empirical shiny ownership and raises underestimated non-shiny ba
 });
 
 test('keeps every released modeled variant above zero owners', () => {
-  const { targets } = buildCaughtRarityModel(catalog);
   assert.ok(targets.length > 1000);
   assert.equal(targets.some((target) => target.targetOwners < 2), false);
 });

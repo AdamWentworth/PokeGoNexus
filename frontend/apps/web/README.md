@@ -44,7 +44,7 @@ flowchart TD
   Home -->|Find Pokemon or trainers| Search["/search"]
   Home -->|Review trade activity| Trades["/trades"]
 
-  Register -->|Create account + location choices| RegisterSuccess["Auto-login<br/>Seed user profile data"]
+  Register -->|Create account + location choices| RegisterSuccess["Confirm trainer profile save<br/>Start signed-in session"]
   RegisterSuccess --> OwnCollection
 
   Login -->|Submit credentials| LoginSuccess["Store auth session<br/>Fetch user overview<br/>Hydrate instances + trades"]
@@ -112,6 +112,13 @@ flowchart TD
 
 ### Logged-In vs Logged-Out Feature Notes
 
+Email and provider registration both return the session details needed to sign in.
+The web app waits for the Users service to confirm the trainer profile before
+starting signed-in data loading. If the save fails, the user can retry just the
+profile step. The browser keeps the pending account ID in local storage so a
+later sign-in to that account can retry the save. Deploy Authentication before
+the web app when rolling out this change.
+
 The current app does not treat every route as a hard auth boundary. Instead, authentication mainly changes whether the user has a trainer identity, hydrated user-owned data, and permission to write changes.
 
 | Feature area | Logged out | Logged in |
@@ -173,6 +180,11 @@ npm --workspace apps/web run dev
 ```
 
 ### 4. Run local checks
+
+Vitest uses `https://pokegonexus.test/api/...` for missing service URLs.
+Explicit environment values take precedence. These defaults apply only to
+unit and integration tests. They leave the development server, browser tests,
+and production build unchanged.
 
 ```bash
 npm --workspace apps/web run lint
@@ -261,7 +273,7 @@ This service now has dedicated frontend workflows:
 - Runs full (prod + dev) audit as informational output for visibility without blocking deploys.
 - Builds nginx image after staging `frontend/apps/web/dist` into `nginx/build`.
 - Runs Trivy scans and publishes an SBOM artifact.
-- Pushes `adamwentworth/frontend-nginx` tags (`sha-<commit>` + `latest`) when `DOCKERHUB_TOKEN` is set.
+- Publishes `adamwentworth/frontend-nginx:sha-<commit>` on pushes and manual runs with `DOCKERHUB_TOKEN`. Only the current default branch revision can update `latest`.
 
 ### What the private HomeOps deployment does
 

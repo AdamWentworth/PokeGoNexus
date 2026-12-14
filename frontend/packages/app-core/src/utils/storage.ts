@@ -6,6 +6,7 @@ const log = createScopedLogger('storage');
 
 export const STORAGE_KEYS = {
   user: 'user',
+  pendingProfileUserId: 'pendingProfileUserId',
   location: 'location',
   deviceId: 'deviceID',
   isLightMode: 'isLightMode',

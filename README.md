@@ -142,11 +142,19 @@ Go services have their own test suites. Use the affected service's README and
 [CI workflow](.github/workflows/) for the complete checks, including database,
 container, security, and contract tests where applicable.
 
+Run `npm ci --ignore-scripts` and `npm test` from `tests/` to check the fake
+collection and ranking models. These tests use local data and never seed a
+database. The [rarity fixture](tests/fakePokemon/fixtures/rarityCatalog.js)
+supplements a copy of `tests/pokemon.json` for the July 2026 survey. Set
+`POKEMON_CATALOG_PATH` to a catalog JSON file to check a different snapshot
+against the same survey date.
+
 Repository-defined workflows have **no cron schedules**:
 
 | Workflow | When it runs |
 | --- | --- |
 | Service CI | Relevant pull requests, relevant pushes to `master`/`main`, and manual runs |
+| `ci-seed-tests` | Changes to `tests/` or its workflow, and manual runs |
 | `ci-frontend` browser checks | Desktop Chromium and mobile Chrome on relevant changes; the full browser matrix on manual runs |
 | `smoke-frontend-prod` | Manual only; checks public production routes and assets using GET/HEAD requests |
 
@@ -183,6 +191,12 @@ private **HomeOps** repository owns deployment controls, validates source
 revisions and image digests, health-checks replacements, and rolls back failed
 deployments. The production runner does not execute deployment code from this
 public checkout.
+
+Each service queues its own Docker publishing jobs. Successful publishes
+retain the `sha-<commit>` tag. Only the current default branch revision can
+update `latest`. If the branch advances during a build, even for an unrelated
+change, `latest` can remain on the previous release. Use the commit tag to
+identify a specific build.
 
 Start with the [production state guide](ops/prod/README.md). Catalog authoring
 uses protected PostgreSQL sessions and creates a private backup before changes;

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ensureRegistrationProfile,
   loginUser,
   refreshTokenService,
   resolveFacebookAuthorizationUrl,
   updateUserInSecondaryDB,
   updateUserDetails,
 } from '@/services/authService';
+import { STORAGE_KEYS } from '@/utils/storage';
 
 vi.mock('@/utils/deviceID', () => ({
   getDeviceId: () => 'device-123',
@@ -15,6 +17,7 @@ vi.mock('@/utils/deviceID', () => ({
 describe('authService', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.removeItem(STORAGE_KEYS.pendingProfileUserId);
   });
 
   it('submits login payload with device id and returns response data', async () => {
@@ -77,7 +80,7 @@ describe('authService', () => {
 
   it('submits secondary-db update payload to users service endpoint', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ ok: true }), {
+      new Response(JSON.stringify({ success: true }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -92,7 +95,7 @@ describe('authService', () => {
 
     expect(result).toEqual({
       success: true,
-      data: { ok: true },
+      data: { success: true },
     });
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining('/update-user/u1'),
@@ -108,6 +111,31 @@ describe('authService', () => {
       pokemonGoName: 'Misty',
       latitude: 12.34,
       longitude: 56.78,
+    });
+  });
+
+  it('only retries an unconfirmed profile for the same user and stops after confirmation', async () => {
+    const user = {
+      user_id: 'u1', username: 'misty', pokemonGoName: 'Misty', email: 'misty@example.com',
+      trainerCode: '', location: '', allowLocation: true, coordinates: { latitude: 0, longitude: -123 },
+      accessTokenExpiry: '2099-01-01T00:00:00Z', refreshTokenExpiry: '2099-01-02T00:00:00Z',
+    };
+    const fetchSpy = vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(Response.json({ success: false }))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ success: true }));
+
+    expect(await ensureRegistrationProfile(user, { newRegistration: true })).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEYS.pendingProfileUserId)).toBe('u1');
+    expect(await ensureRegistrationProfile({ ...user, user_id: 'u2' })).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(await ensureRegistrationProfile(user)).toBe(false);
+    expect(await ensureRegistrationProfile(user)).toBe(true);
+    expect(localStorage.getItem(STORAGE_KEYS.pendingProfileUserId)).toBeNull();
+    expect(await ensureRegistrationProfile(user)).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(fetchSpy.mock.calls[2]?.[1]?.body))).toEqual({
+      username: 'misty', pokemonGoName: 'Misty', latitude: 0, longitude: -123,
     });
   });
 

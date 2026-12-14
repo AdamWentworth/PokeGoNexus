@@ -7,6 +7,7 @@ on:
       - "assets/**"
       - "nginx/**"
       - ".github/workflows/ci-frontend.yml"
+      - ".github/scripts/publish-image.sh"
       - ".github/workflows/smoke-frontend-prod.yml"
   push:
     branches: ["main", "master"]
@@ -15,6 +16,7 @@ on:
       - "assets/**"
       - "nginx/**"
       - ".github/workflows/ci-frontend.yml"
+      - ".github/scripts/publish-image.sh"
       - ".github/workflows/smoke-frontend-prod.yml"
   # Manual runs include the full browser matrix; pushes and pull requests use
   # desktop Chromium and mobile Chrome for application/responsive checks.
@@ -316,6 +318,9 @@ jobs:
 
   container-security-build:
     runs-on: ubuntu-latest
+    concurrency:
+      group: docker-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_id || 'publish' }}
+      queue: max
     needs: [static-quality, unit-coverage, browser-quality, build-audit]
     env:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -444,11 +449,9 @@ jobs:
 
       - name: Push Image To DockerHub
         if: ${{ github.event_name != 'pull_request' && env.DOCKERHUB_TOKEN != '' }}
-        run: |
-          docker tag frontend_nginx:ci-${{ github.sha }} ${IMAGE_REPO}:sha-${{ github.sha }}
-          docker tag frontend_nginx:ci-${{ github.sha }} ${IMAGE_REPO}:latest
-          docker push ${IMAGE_REPO}:sha-${{ github.sha }}
-          docker push ${IMAGE_REPO}:latest
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash .github/scripts/publish-image.sh frontend_nginx
 
       - name: DockerHub Push Skipped
         if: ${{ github.event_name != 'pull_request' && env.DOCKERHUB_TOKEN == '' }}

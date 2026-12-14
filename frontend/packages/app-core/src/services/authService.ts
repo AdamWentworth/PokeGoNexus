@@ -9,11 +9,18 @@ import {
   requestWithPolicy,
   toHttpError,
 } from './httpClient';
-import { removeStorageKeys, STORAGE_KEYS } from '@/utils/storage';
+import {
+  getStorageString,
+  removeStorageKey,
+  removeStorageKeys,
+  setStorageString,
+  STORAGE_KEYS,
+} from '@/utils/storage';
 import { authContract } from '@shared-contracts/auth';
 import { usersContract } from '@shared-contracts/users';
 import type {
   AuthRequestPayload,
+  AuthUser,
   LoginResponse,
   OAuthSessionResponse,
   RefreshTokenResponse,
@@ -175,10 +182,10 @@ async function requestJson<T>(
 // ==========================
 export const registerUser = async (
   userData: AuthRequestPayload,
-): Promise<AuthRequestPayload> => {
+): Promise<AuthUser> => {
   try {
     const deviceId = getDeviceId();
-    return await requestJson<AuthRequestPayload>(
+    return await requestJson<AuthUser>(
       AUTH_API_URL,
       authContract.endpoints.register,
       'POST',
@@ -260,7 +267,7 @@ export const updateUserInSecondaryDB = async (
   userDetails: SecondaryUserUpdateRequest
 ): Promise<{ success: boolean; data?: unknown; error?: string }> => {
   try {
-    const data = await requestJson<unknown>(
+    const data = await requestJson<{ success: boolean }>(
       USERS_API_URL,
       usersContract.endpoints.updateUser(userId),
       'PUT',
@@ -272,7 +279,7 @@ export const updateUserInSecondaryDB = async (
       },
     );
 
-    return { success: true, data };
+    return { success: data.success === true, data };
   } catch (error: unknown) {
     log.error('Error updating user in secondary DB:', error);
     if (error instanceof HttpError) {
@@ -285,6 +292,33 @@ export const updateUserInSecondaryDB = async (
     }
     return { success: false, error: 'Unknown error' };
   }
+};
+
+// Remember only the account ID so a later sign-in can finish interrupted setup.
+export const ensureRegistrationProfile = async (
+  user: AuthUser,
+  { newRegistration = false } = {},
+): Promise<boolean> => {
+  const key = STORAGE_KEYS.pendingProfileUserId;
+  if (newRegistration) {
+    setStorageString(key, user.user_id);
+  } else if (getStorageString(key) !== user.user_id) {
+    return true;
+  }
+
+  const coords = user.coordinates;
+  const result = await updateUserInSecondaryDB(user.user_id, {
+    username: user.username,
+    ...(user.pokemonGoName && { pokemonGoName: user.pokemonGoName }),
+    ...(coords && Number.isFinite(coords.latitude) && Number.isFinite(coords.longitude) && {
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+    }),
+  });
+  if (result.success && getStorageString(key) === user.user_id) {
+    removeStorageKey(key);
+  }
+  return result.success;
 };
 
 // ==========================

@@ -5,11 +5,13 @@ on:
     paths:
       - "receiver/**"
       - ".github/workflows/ci-receiver.yml"
+      - ".github/scripts/publish-image.sh"
   push:
     branches: ["main", "master"]
     paths:
       - "receiver/**"
       - ".github/workflows/ci-receiver.yml"
+      - ".github/scripts/publish-image.sh"
   workflow_dispatch: {}
 
 permissions:
@@ -46,6 +48,9 @@ jobs:
 
   container-security-build:
     runs-on: ubuntu-latest
+    concurrency:
+      group: docker-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_id || 'publish' }}
+      queue: max
     needs: quality-gates
     env:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -123,11 +128,9 @@ jobs:
 
       - name: Push Image To DockerHub
         if: ${{ github.event_name != 'pull_request' && env.DOCKERHUB_TOKEN != '' }}
-        run: |
-          docker tag receiver_service:ci-${{ github.sha }} ${IMAGE_REPO}:sha-${{ github.sha }}
-          docker tag receiver_service:ci-${{ github.sha }} ${IMAGE_REPO}:latest
-          docker push ${IMAGE_REPO}:sha-${{ github.sha }}
-          docker push ${IMAGE_REPO}:latest
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash .github/scripts/publish-image.sh receiver_service
 
       - name: DockerHub Push Skipped
         if: ${{ github.event_name != 'pull_request' && env.DOCKERHUB_TOKEN == '' }}

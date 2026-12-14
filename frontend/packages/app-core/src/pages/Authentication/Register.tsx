@@ -1,7 +1,7 @@
 // src/components/Register.tsx
 
 import { useEffect, useState, FC } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import RegisterForm from './FormComponents/RegisterForm';
 import SuccessMessage from './SuccessMessage';
 import useRegisterForm from './hooks/useRegisterForm';
@@ -9,11 +9,11 @@ import {
   completeGoogleRegistration,
   completeDiscordRegistration,
   completeFacebookRegistration,
+  ensureRegistrationProfile,
   getPendingGoogleRegistration,
   getPendingDiscordRegistration,
   getPendingFacebookRegistration,
   registerUser,
-  loginUser,
   startGoogleAuthentication,
   startDiscordAuthentication,
   startFacebookAuthentication,
@@ -23,13 +23,23 @@ import { useAuth } from '../../contexts/AuthContext';
 import { feedback as appFeedback } from '@/components/feedback';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { isApiError } from '../../utils/errors';
-import { updateUserInSecondaryDB } from "@/services/authService";
 import { createScopedLogger } from '@/utils/logger';
 
 // Import centralized types.
-import type { RegisterFormValues, User, LoginResponse } from '../../types/auth';
+import type { RegisterFormValues, User } from '../../types/auth';
 
 const log = createScopedLogger('Register');
+
+const registrationMethods = {
+  google: completeGoogleRegistration,
+  discord: completeDiscordRegistration,
+  facebook: completeFacebookRegistration,
+};
+
+const hasSession = (user: User): boolean =>
+  Boolean(user.user_id && user.username && user.email) &&
+  Number.isFinite(Date.parse(user.accessTokenExpiry)) &&
+  Number.isFinite(Date.parse(user.refreshTokenExpiry));
 
 const Register: FC = () => {
   const [searchParams] = useSearchParams();
@@ -72,7 +82,7 @@ const Register: FC = () => {
     setErrors
   } = useRegisterForm(onSubmit, { oauthEmail: oauthEmail || undefined });
 
-  const [feedback, setFeedback] = useState<string>('');
+  const [pendingUser, setPendingUser] = useState<User | null>(null);
   const [isRegistered, setIsRegistered] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const { login } = useAuth();
@@ -98,28 +108,19 @@ const Register: FC = () => {
       .finally(() => setOauthLoading(false));
   }, [oauthProvider]);
 
-  const finishLogin = (loginResponse: LoginResponse, formValues: RegisterFormValues) => {
-    const user: User = {
-      user_id: loginResponse.user_id,
-      email: loginResponse.email,
-      username: loginResponse.username,
-      pokemonGoName: loginResponse.pokemonGoName,
-      trainerCode: loginResponse.trainerCode,
-      allowLocation: loginResponse.allowLocation,
-      location: loginResponse.location,
-      coordinates: loginResponse.coordinates,
-      accessTokenExpiry: loginResponse.accessTokenExpiry,
-      refreshTokenExpiry: loginResponse.refreshTokenExpiry,
-    };
-    login(user);
-    const coords = formValues.coordinates;
-    void updateUserInSecondaryDB(user.user_id, {
-      username: user.username,
-      ...(coords && { latitude: coords.latitude, longitude: coords.longitude }),
-      ...(formValues.pokemonGoName && { pokemonGoName: formValues.pokemonGoName }),
-    });
-    setIsRegistered(true);
-    setFeedback('Successfully Registered and Logged in');
+  const finishRegistration = async (user: User) => {
+    setIsLoading(true);
+    setPendingUser(user);
+    try {
+      if (!hasSession(user)) return;
+      const profileSaved = await ensureRegistrationProfile(user, { newRegistration: true });
+      if (!profileSaved) return;
+      login(user);
+      setPendingUser(null);
+      setIsRegistered(true);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   // The onSubmit callback invoked when the registration form is submitted.
@@ -133,45 +134,13 @@ const Register: FC = () => {
       trainerCode: formValues.trainerCode.replace(/\s+/g, ''),
     };
 
-    // Set loading to true when submission starts.
     setIsLoading(true);
-
+    let response: User;
     try {
-      if (oauthEmail && oauthProvider) {
-        const completeRegistration = oauthProvider === 'google'
-          ? completeGoogleRegistration
-          : oauthProvider === 'discord'
-            ? completeDiscordRegistration
-            : completeFacebookRegistration;
-        const response = await completeRegistration(sanitizedFormValues);
-        finishLogin(response, sanitizedFormValues);
-        setIsLoading(false);
-        return;
-      }
-
-      // Register the user.
-      await registerUser(sanitizedFormValues);
-      log.info('Registration successful.');
-
-      // Wait for 2 seconds before attempting login.
-      setTimeout(async () => {
-        try {
-          // Login using the provided username and password.
-          const loginResponse: LoginResponse = await loginUser({
-            username: formValues.username,
-            password: formValues.password,
-          });
-          log.info('Login successful.');
-
-          finishLogin(loginResponse, sanitizedFormValues);
-        } catch (loginError) {
-          log.error('Login error:', loginError);
-          appFeedback.error('Registration successful, but login failed. Please try to log in.');
-        } finally {
-          // Set loading to false after login attempt.
-          setIsLoading(false);
-        }
-      }, 2000);
+      const register = oauthEmail && oauthProvider
+        ? registrationMethods[oauthProvider]
+        : registerUser;
+      response = await register(sanitizedFormValues);
     } catch (error: unknown) {
       log.error('Registration error:', error);
     
@@ -191,8 +160,47 @@ const Register: FC = () => {
       }
     
       setIsLoading(false);
-    }    
-  }  
+      return;
+    }
+
+    const coords = response.coordinates;
+    await finishRegistration({
+      user_id: response.user_id,
+      email: response.email,
+      username: response.username,
+      pokemonGoName: response.pokemonGoName ?? '',
+      trainerCode: response.trainerCode ?? '',
+      allowLocation: response.allowLocation ?? false,
+      location: response.location ?? '',
+      coordinates: coords && Number.isFinite(coords.latitude) && Number.isFinite(coords.longitude)
+        ? coords
+        : null,
+      accessTokenExpiry: response.accessTokenExpiry,
+      refreshTokenExpiry: response.refreshTokenExpiry,
+    });
+  }
+
+  if (!isLoading && pendingUser) {
+    const canRetry = hasSession(pendingUser);
+    return (
+      <main className="register-page">
+        <section className="register-form register-form--method" role="alert">
+          <h1>Account created</h1>
+          <p>{canRetry
+            ? 'We couldn’t finish saving your trainer profile. Try again or sign in later on this browser.'
+            : 'Please sign in to finish setting up your account.'}</p>
+          <div className="register-actions">
+            <Link className="register-login-link" to="/login">Sign in</Link>
+            {canRetry && (
+              <button className="register-continue" type="button" onClick={() => void finishRegistration(pendingUser)}>
+                Retry profile setup
+              </button>
+            )}
+          </div>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div>
@@ -200,7 +208,7 @@ const Register: FC = () => {
         <LoadingSpinner />
       ) : isRegistered ? (
         <SuccessMessage 
-          mainMessage={feedback} 
+          mainMessage="Successfully Registered and Logged in"
           detailMessage="You are now successfully registered and logged in!" 
         />
       ) : (

@@ -31,7 +31,7 @@ Mounted under `/auth`:
 
 | Method | Route | Notes |
 | --- | --- | --- |
-| `POST` | `/auth/register` | Creates account + issues cookies |
+| `POST` | `/auth/register` | Creates the account, issues cookies, and returns the same session fields as login plus the original `user` summary |
 | `POST` | `/auth/login` | Issues access + refresh cookies |
 | `POST` | `/auth/refresh` | Verifies refresh JWT + hash, rotates both tokens |
 | `POST` | `/auth/logout` | Revokes current refresh session |

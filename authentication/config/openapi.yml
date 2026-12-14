@@ -21,10 +21,13 @@ paths:
               required:
                 - username
                 - password
+                - device_id
               properties:
                 username:
                   type: string
                 password:
+                  type: string
+                device_id:
                   type: string
       responses:
         '200':
@@ -47,15 +50,22 @@ paths:
               type: object
               required:
                 - username
+                - email
                 - password
+                - device_id
               properties:
                 username:
                   type: string
+                email:
+                  type: string
+                  format: email
                 password:
+                  type: string
+                device_id:
                   type: string
       responses:
         '201':
-          description: User registered
+          description: Account created with session cookies and the same session fields as login.
           content:
             application/json:
               schema:
@@ -270,30 +280,54 @@ components:
   schemas:
     LoginResponse:
       type: object
+      required: [user_id, username, email, accessTokenExpiry, refreshTokenExpiry]
       properties:
         user_id:
           type: string
         username:
           type: string
-        token:
+        email:
           type: string
+          format: email
+        pokemonGoName:
+          type: [string, 'null']
+        trainerCode:
+          type: [string, 'null']
+        allowLocation:
+          type: boolean
+        location:
+          type: [string, 'null']
+        coordinates:
+          type: [object, 'null']
+          properties:
+            latitude:
+              type: [number, 'null']
+            longitude:
+              type: [number, 'null']
+        accessTokenExpiry:
+          type: string
+          format: date-time
+        refreshTokenExpiry:
+          type: string
+          format: date-time
         message:
           type: string
 
     RegisterResponse:
-      type: object
-      properties:
-        user:
-          type: object
+      allOf:
+        - $ref: '#/components/schemas/LoginResponse'
+        - type: object
           properties:
-            username:
-              type: string
-            email:
-              type: string
-        token:
-          type: string
-        message:
-          type: string
+            user:
+              type: object
+              description: Original account summary retained for older clients.
+              properties:
+                username:
+                  type: string
+                email:
+                  type: string
+                location:
+                  type: [string, 'null']
 
     MobileSessionResponse:
       type: object

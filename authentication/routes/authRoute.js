@@ -149,6 +149,21 @@ function handleTokenResponse(req, res, user, tokens) {
     res.locals.tokens = tokens;
 }
 
+function webSession(user, tokens) {
+    return {
+        user_id: user._id.toString(),
+        username: user.username,
+        email: user.email,
+        pokemonGoName: user.pokemonGoName,
+        trainerCode: user.trainerCode,
+        allowLocation: user.allowLocation,
+        location: user.location,
+        coordinates: user.coordinates,
+        accessTokenExpiry: tokens.accessTokenExpiry.toISOString(),
+        refreshTokenExpiry: tokens.refreshTokenExpiry.toISOString()
+    };
+}
+
 router.post('/register', async (req, res, next) => {
     try {
         const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
@@ -256,9 +271,7 @@ router.post('/register', async (req, res, next) => {
             }
         });
 
-        // Pass user and tokens to response middleware
-        res.locals.user = savedUser;
-        res.locals.tokens = tokens;
+        handleTokenResponse(req, res, savedUser, tokens);
         next();
     } catch (err) {
         if (err.code === 11000) {
@@ -273,10 +286,12 @@ router.post('/register', async (req, res, next) => {
 }, setCookies, (req, res) => {
     const { user, tokens } = res.locals;
     res.status(201).json({
+        ...webSession(user, tokens),
+        // Keep the original registration summary for existing clients.
         user: {
             username: user.username,
             email: user.email,
-            location: user.location // Optionally include location in the response
+            location: user.location
         },
         message: 'Account created successfully.'
     });
@@ -343,16 +358,7 @@ router.post('/login', async (req, res, next) => {
 }, setCookies, (req, res) => {
     const { user, tokens } = res.locals;
     res.status(200).json({
-        user_id: user._id.toString(),
-        username: user.username,
-        email: user.email,
-        pokemonGoName: user.pokemonGoName,
-        trainerCode: user.trainerCode,
-        allowLocation: user.allowLocation,
-        location: user.location,
-        coordinates: user.coordinates,
-        accessTokenExpiry: tokens.accessTokenExpiry.toISOString(),
-        refreshTokenExpiry: tokens.refreshTokenExpiry.toISOString(),
+        ...webSession(user, tokens),
         message: 'Logged in successfully'
     });
     logger.info(`User ${user.username} logged in successfully with status ${200}`);
@@ -709,7 +715,7 @@ router.put('/update/:id', requireAuth, async (req, res) => {
         logger.info(`Updating user details for User ID: ${id} with data: ${JSON.stringify(sanitizedUpdates)}`);
 
         // Perform the update
-        const updatedUser = await User.findByIdAndUpdate(id, updates, { new: true, runValidators: true });
+        const updatedUser = await User.findByIdAndUpdate(id, updates, { returnDocument: 'after', runValidators: true });
         if (!updatedUser) {
             logger.error(`Update failed: User not found with ID: ${id} with status 404`);
             return res.status(404).json({ success: false, message: 'User not found' });

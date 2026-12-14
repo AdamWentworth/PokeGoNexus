@@ -6,7 +6,7 @@ import LoginForm from './FormComponents/LoginForm';
 import SuccessMessage from './SuccessMessage';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import useLoginForm from './hooks/useLoginForm';
-import { loginUser, loadOAuthSession } from '@/services/authService';
+import { ensureRegistrationProfile, loginUser, loadOAuthSession } from '@/services/authService';
 import { fetchUserOverview } from '@/services/userService';
 import './Login.css';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,6 +24,7 @@ import type { UserOverview } from '@/types/user';
 import type { Trade as TradeStoreTrade, RelatedInstance } from '@/features/trades/store/useTradeStore';
 
 const log = createScopedLogger('Login');
+const profileSetupError = 'Your account exists, but we couldn’t finish saving your trainer profile. Please sign in again later.';
 
 const Login: FC = () => {
   const [searchParams] = useSearchParams();
@@ -107,6 +108,10 @@ const Login: FC = () => {
     setIsLoading(true);
     loadOAuthSession()
       .then(async (response) => {
+        if (!(await ensureRegistrationProfile(response))) {
+          appFeedback.error(profileSetupError);
+          return;
+        }
         login({
           user_id: response.user_id,
           username: response.username,
@@ -162,6 +167,10 @@ const Login: FC = () => {
         refreshTokenExpiry,
       };
 
+      if (!(await ensureRegistrationProfile(user))) {
+        appFeedback.error(profileSetupError);
+        return;
+      }
       login({ ...user, token });
 
       await hydrateUserOverview(user.user_id);

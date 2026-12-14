@@ -1,0 +1,32 @@
+name: ci-seed-tests
+
+on:
+  pull_request:
+    paths:
+      - "tests/**"
+      - ".github/workflows/ci-seed-tests.yml"
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "tests/**"
+      - ".github/workflows/ci-seed-tests.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test

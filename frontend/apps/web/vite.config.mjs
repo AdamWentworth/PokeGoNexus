@@ -295,6 +295,15 @@ export default defineConfig(({ mode }) => {
     test: {
       globals    : true,
       environment: 'jsdom',
+      env: {
+        VITE_AUTH_API_URL: env.VITE_AUTH_API_URL || 'https://pokegonexus.test/api/auth',
+        VITE_EVENTS_API_URL: env.VITE_EVENTS_API_URL || 'https://pokegonexus.test/api/events',
+        VITE_LOCATION_SERVICE_URL: env.VITE_LOCATION_SERVICE_URL || 'https://pokegonexus.test/api/location',
+        VITE_POKEMON_API_URL: env.VITE_POKEMON_API_URL || 'https://pokegonexus.test/api/pokemon',
+        VITE_RECEIVER_API_URL: env.VITE_RECEIVER_API_URL || 'https://pokegonexus.test/api/receiver',
+        VITE_SEARCH_API_URL: env.VITE_SEARCH_API_URL || 'https://pokegonexus.test/api/search',
+        VITE_USERS_API_URL: env.VITE_USERS_API_URL || 'https://pokegonexus.test/api/users',
+      },
       setupFiles : [appCoreSetupFile],
       testTimeout: 10000,
 

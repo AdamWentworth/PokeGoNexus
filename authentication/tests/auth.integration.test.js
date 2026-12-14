@@ -121,6 +121,45 @@ describe('authentication service integration', () => {
     expect(user.refreshToken.length).toBe(1);
   });
 
+  test('register returns a complete web session and the original account summary without exposing tokens', async () => {
+    const profile = {
+      trainerCode: '123456789012',
+      pokemonGoName: 'TestTrainer',
+      allowLocation: true,
+      location: 'Vancouver',
+      coordinates: { latitude: 49.28, longitude: -123.12 }
+    };
+    const registration = await registerUser({ ...profile, email: validEmail.toUpperCase() });
+    expect(registration.status).toBe(201);
+    const user = await User.findOne({ username: validLoginId }).lean();
+    const { accessTokenExpiry, refreshTokenExpiry } = registration.body;
+    expect(Date.parse(accessTokenExpiry)).toBeGreaterThan(Date.now());
+    expect(Date.parse(refreshTokenExpiry)).toBeGreaterThan(Date.parse(accessTokenExpiry));
+    expect(registration.body).toEqual({
+      user_id: user._id.toString(),
+      username: validLoginId,
+      email: validEmail,
+      ...profile,
+      accessTokenExpiry,
+      refreshTokenExpiry,
+      user: { username: validLoginId, email: validEmail, location: profile.location },
+      message: 'Account created successfully.'
+    });
+  });
+
+  test('registration cookies can refresh the new session without a login', async () => {
+    const registration = await registerUser();
+    const refreshed = await request(app)
+      .post('/auth/refresh')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', registration.headers['set-cookie'])
+      .send({});
+
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.username).toBe(validLoginId);
+    expect(refreshed.body.user_id).toBe(registration.body.user_id);
+  });
+
   test('register rejects duplicate username', async () => {
     await registerUser();
     const second = await registerUser({ email: 'new@example.com' });
@@ -597,6 +636,21 @@ describe('authentication service integration', () => {
 
     expect(update.status).toBe(401);
     expect(update.body.message).toBe('Authentication required');
+  });
+
+  test('update with registration cookies returns the saved account details', async () => {
+    const registration = await registerUser({ location: 'Pallet Town' });
+    const user = await User.findOne({ username: validLoginId }).lean();
+
+    const update = await request(app)
+      .put(`/auth/update/${user._id}`)
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', registration.headers['set-cookie'])
+      .send({ location: 'Viridian City' });
+
+    expect(update.status).toBe(200);
+    expect(update.body.data.location).toBe('Viridian City');
+    expect((await User.findById(user._id)).location).toBe('Viridian City');
   });
 
   test('update forbids modifying another user', async () => {
