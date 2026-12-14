@@ -1,6 +1,6 @@
 module storage
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/go-sql-driver/mysql v1.10.0
@@ -30,8 +30,8 @@ require (
 	github.com/prometheus/procfs v0.20.1 // indirect
 	github.com/xdg-go/scram v1.2.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
-	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )

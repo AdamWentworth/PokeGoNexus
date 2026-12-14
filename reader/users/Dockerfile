@@ -3,7 +3,7 @@
 # syntax=docker/dockerfile:1
 
 # Stage 1 - Build
-FROM golang:1.26.11-alpine3.23 AS builder
+FROM golang:1.26.12-alpine3.24 AS builder
 
 WORKDIR /app
 

@@ -1,6 +1,6 @@
 # Build stage
 # Align with go.mod toolchain.
-FROM golang:1.26.11-alpine3.23 AS build
+FROM golang:1.26.12-alpine3.24 AS build
 
 WORKDIR /src
 RUN apk add --no-cache ca-certificates tzdata
