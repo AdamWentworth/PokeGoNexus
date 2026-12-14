@@ -52,10 +52,9 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
   });
 }
 
-async function seedLogin(page: Page) {
-  await page.goto('/login', { waitUntil: 'domcontentloaded' });
-  await page.evaluate((user) => localStorage.setItem('user', JSON.stringify(user)), currentUser);
-}
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript((user) => localStorage.setItem('user', JSON.stringify(user)), currentUser);
+});
 
 async function installMutableFriendsApi(page: Page, state: FriendsState) {
   const commands: string[] = [];
@@ -145,7 +144,6 @@ test('completes the friends request, discovery, removal, and unblock lifecycle',
     ],
   });
   const commands = await installMutableFriendsApi(page, state);
-  await seedLogin(page);
   await page.goto('/profile/friends', { waitUntil: 'domcontentloaded' });
 
   await expect(page.getByRole('heading', { name: 'Friends', exact: true })).toBeVisible();
@@ -160,6 +158,7 @@ test('completes the friends request, discovery, removal, and unblock lifecycle',
 
   await page.getByRole('button', { name: 'Cancel request to gary' }).click();
   await expect(page.getByText('Friend request canceled')).toBeVisible();
+  expect(await page.getByText('Friend request accepted').count()).toBe(0);
   await expect(page.getByRole('button', { name: /Requests\s*0/ })).toBeVisible();
 
   await page.getByRole('button', { name: /^Find$/ }).click();
@@ -192,6 +191,71 @@ test('completes the friends request, discovery, removal, and unblock lifecycle',
   expect(diagnostics.blockingErrors()).toEqual([]);
 });
 
+test('keeps Blocked reachable while the removal notice is visible', async ({ page, hasTouch }) => {
+  await page.setViewportSize({ width: 393, height: 659 });
+  const state: FriendsState = {
+    friends: Array.from({ length: 8 }, (_, i) =>
+      friend(`user-${i}`, `trainer${i}`, `f-${i}`, 'accepted'),
+    ),
+    incoming: [],
+    outgoing: [],
+    blocked: [friend('giovanni-user', 'giovanni', 'friendship-giovanni', 'blocked')],
+  };
+  await installE2eRoutes(page, { friendsOverview: state });
+  await installMutableFriendsApi(page, state);
+  await page.goto('/profile/friends', { waitUntil: 'domcontentloaded' });
+  const remove = page.getByRole('button', { name: 'Remove trainer0' });
+  await expect(remove).toBeVisible();
+  const blocked = page.getByRole('button', { name: /Blocked\s*1/ });
+  // Reproduce the scrolled list with the tab underneath the old notification position.
+  await blocked.evaluate((button) => {
+    document.body.scrollTop += button.getBoundingClientRect().top - 20;
+  });
+  await remove.click();
+  await page.getByRole('button', { name: 'OK' }).click();
+  const notice = page.getByRole('status').filter({ hasText: 'Friend removed' });
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole('button', { name: /Friends\s*7/ })).toBeVisible();
+  const nextAction = page.getByRole('button', { name: 'Remove trainer1' });
+  const actionLeft = await nextAction.evaluate((button) => button.getBoundingClientRect().left);
+  expect(await notice.evaluate((card) => card.getBoundingClientRect().right)).toBeLessThan(actionLeft);
+  const point = await blocked.evaluate((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  expect(point.y).toBeGreaterThan(0);
+  expect(point.y).toBeLessThan(75);
+  // A locator click could wait for the notification to expire before tapping.
+  if (hasTouch) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
+  await expect(page.getByRole('button', { name: 'Unblock' })).toBeInViewport();
+  await expect(notice).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss success notification' }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test('keeps the requests panel aligned when focus moves during the slide', async ({ page }) => {
+  await installE2eRoutes(page, {
+    friendsOverview: {
+      friends: [],
+      incoming: [friend('misty-user', 'misty', 'friendship-misty', 'incoming')],
+      outgoing: [],
+      blocked: [],
+    },
+  });
+  await page.goto('/profile/friends', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Requests\s*1/ }).click();
+  const accept = page.getByRole('button', { name: 'Accept misty' });
+  await accept.focus();
+  await expect(accept).toBeFocused();
+  const slider = page.locator('.trainer-page-slider');
+  await expect.poll(() => slider.evaluate((viewport) => {
+    const panel = viewport.querySelector('[data-active="true"]')!;
+    return Math.abs(panel.getBoundingClientRect().left - viewport.getBoundingClientRect().left);
+  })).toBeLessThanOrEqual(1);
+  await expect(accept).toBeInViewport();
+});
+
 test('keeps an incoming request actionable when the server rejects acceptance', async ({
   page,
 }, testInfo) => {
@@ -209,7 +273,6 @@ test('keeps an incoming request actionable when the server rejects acceptance', 
     });
   }
 
-  await seedLogin(page);
   await page.goto('/profile/friends', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /Requests\s*1/ }).click();
   await page.getByRole('button', { name: 'Accept misty' }).click();

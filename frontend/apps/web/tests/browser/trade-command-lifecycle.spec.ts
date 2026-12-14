@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import type { TradeEnvelope } from '@pokemongonexus/shared-contracts/trades';
 
 import { installE2eRoutes } from './support/e2eRoutes';
 
@@ -56,30 +57,28 @@ async function json(route: Route, body: unknown, status = 200) {
   });
 }
 
-async function seedLogin(page: Page) {
-  await page.goto('/login', { waitUntil: 'domcontentloaded' });
-  await page.evaluate((value) => {
+async function openTradeActivity(page: Page) {
+  await page.addInitScript((value) => {
     localStorage.setItem('user', JSON.stringify(value));
   }, user);
-}
-
-async function openTradeActivity(page: Page) {
-  await page.goto('/trades');
-  await page.getByRole('tab', { name: 'Trade Activity' }).click();
+  const response = await page.goto('/trades', { waitUntil: 'domcontentloaded' });
+  expect(response?.ok(), '/trades document response should be OK').toBe(true);
+  const activityTab = page.getByRole('tab', { name: 'Trade Activity' });
+  await expect(activityTab).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.app-loading-overlay')).toHaveCount(0);
+  await activityTab.click();
   const slider = page.locator('.trade-page-slider');
   const activityPanel = slider.locator(
     '.horizontal-page-slider__panel:has(.trade-activity-workspace)',
   );
   await expect(activityPanel).toHaveAttribute('data-active', 'true');
-  await expect
-    .poll(async () =>
-      activityPanel.evaluate((panel, viewport) =>
-        Math.abs(
-          panel.getBoundingClientRect().left -
-          document.querySelector(viewport)!.getBoundingClientRect().left,
-        ), '.trade-page-slider'),
-    )
-    .toBeLessThanOrEqual(1);
+  await expect.poll(() => slider.evaluate((viewport) => {
+    const track = viewport.querySelector('.horizontal-page-slider__track')!;
+    const panel = track.querySelector('[data-active="true"]')!;
+    const offset = panel.getBoundingClientRect().left - viewport.getBoundingClientRect().left;
+    return { moving: track.getAnimations().length > 0, aligned: Math.abs(offset) <= 1 };
+  })).toEqual({ moving: false, aligned: true });
+  await expect(page.getByLabel('Trade activity stage')).toBeVisible();
 }
 
 async function routeTradeCommand(
@@ -123,7 +122,6 @@ test('accepts and confirms a trade through authoritative commands', async ({
     await json(route, { message: 'Unhandled trade command' }, 404);
   });
 
-  await seedLogin(page);
   await openTradeActivity(page);
   await page.getByRole('button', { name: /^Needs response,/ }).click();
   await expect(page.getByRole('button', { name: 'Accept offer' })).toBeVisible();
@@ -157,7 +155,6 @@ test('keeps canonical trade state and explains a rejected server command', async
     await json(route, { message: 'This trade changed on another device.' }, 409);
   });
 
-  await seedLogin(page);
   await openTradeActivity(page);
   await page.getByRole('button', { name: /^Needs response,/ }).click();
   await page.getByRole('button', { name: 'Accept offer' }).click();
@@ -200,7 +197,6 @@ test('denies an offer, moves it to Closed, and re-proposes it', async ({ page })
     await json(route, { message: 'Unhandled trade command' }, 404);
   });
 
-  await seedLogin(page);
   await openTradeActivity(page);
   await page.getByRole('button', { name: 'Deny' }).click();
   await page.getByRole('button', { name: 'OK' }).click();
@@ -218,7 +214,7 @@ test('denies an offer, moves it to Closed, and re-proposes it', async ({ page })
 });
 
 test('withdraws a sent proposal and reconciles it into Closed', async ({ page }) => {
-  let trade = {
+  let trade: TradeEnvelope['trade'] = {
     ...proposedTrade,
     user_id_proposed: 'trade-user-2',
     username_proposed: 'misty',
@@ -240,7 +236,6 @@ test('withdraws a sent proposal and reconciles it into Closed', async ({ page })
     await json(route, { trade, affected_instances: {} });
   });
 
-  await seedLogin(page);
   await openTradeActivity(page);
   await page.getByRole('button', { name: /^Sent, 1/ }).click();
   await page.getByRole('button', { name: 'Cancel proposal' }).click();
@@ -274,7 +269,6 @@ test('records satisfaction only from completed trade history', async ({ page }) 
     await json(route, { trade, affected_instances: {} });
   });
 
-  await seedLogin(page);
   await openTradeActivity(page);
   await page.getByRole('button', { name: /^Completed, 1/ }).click();
   await page.getByRole('button', { name: 'Mark as satisfying' }).click();
@@ -292,7 +286,6 @@ test('uses a compact side-by-side comparison without horizontal overflow on mobi
     userOverview: { related_instances: instances },
   });
 
-  await seedLogin(page);
   await openTradeActivity(page);
 
   const card = page.locator('.trade-activity-card-shell').first();
@@ -320,23 +313,21 @@ test('uses a compact side-by-side comparison without horizontal overflow on mobi
   );
   expect(positions!.documentWidth).toBeLessThanOrEqual(positions!.viewportWidth);
   const stageNavigation = page.getByLabel('Trade activity stage');
-  await expect(stageNavigation).toBeVisible();
   const activityDescription = page.getByText(
     'Respond to offers, track active trades, and revisit past exchanges.',
   );
   await expect(activityDescription).toHaveCSS('text-align', 'center');
-  const stageLayout = await stageNavigation.evaluate((element) => ({
-    left: element.getBoundingClientRect().left,
-    right: element.getBoundingClientRect().right,
-    childrenFit: Array.from(element.querySelectorAll('button')).every((button) => {
-      const buttonBounds = button.getBoundingClientRect();
-      return (
-        buttonBounds.left >= element.getBoundingClientRect().left &&
-        buttonBounds.right <= element.getBoundingClientRect().right
-      );
-    }),
-  }));
-  expect(stageLayout.left).toBeGreaterThanOrEqual(0);
-  expect(stageLayout.right).toBeLessThanOrEqual(336);
-  expect(stageLayout.childrenFit).toBe(true);
+  await expect(async () => {
+    const stageLayout = await stageNavigation.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      const childrenFit = Array.from(element.querySelectorAll('button')).every((button) => {
+        const bounds = button.getBoundingClientRect();
+        return bounds.left >= left && bounds.right <= right;
+      });
+      return { left, right, childrenFit };
+    });
+    expect(stageLayout.left).toBeGreaterThanOrEqual(0);
+    expect(stageLayout.right).toBeLessThanOrEqual(336);
+    expect(stageLayout.childrenFit).toBe(true);
+  }).toPass({ timeout: 15_000 });
 });

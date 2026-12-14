@@ -160,7 +160,7 @@ const Friends = () => {
   ) => {
     try {
       await action();
-      feedback.success(successMessage);
+      feedback.success(successMessage, { id: "friends-action" });
       await queryClient.invalidateQueries({ queryKey: socialQueryKeys.friends });
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "Action failed.");

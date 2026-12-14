@@ -1311,8 +1311,24 @@
   background: #0d1516;
 }
 
-.trainer-page-slider {
+.trainer-page-content .trainer-page-slider {
   width: 100%;
+  /* Focusing a control mid-slide must not scroll the track a second time. */
+  overflow: clip;
+}
+
+/* Leave the tabs, floating menu and right-hand row actions reachable. */
+body:has(.trainer-page-slider) .feedback-viewport {
+  top: auto;
+  right: max(8.5rem, 50% - 15rem);
+  bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 5.5rem);
+  left: auto;
+  max-width: calc(100vw - 9rem);
+  transform: none;
+}
+
+body:has(.trainer-page-slider) .feedback-card__dismiss {
+  grid-column: -2;
 }
 
 .trainer-tabs button {
