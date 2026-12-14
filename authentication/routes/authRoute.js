@@ -188,7 +188,8 @@ router.post('/register', async (req, res, next) => {
         if (!isNonEmptyString(device_id, 3, 128)) {
             return res.status(400).json({ message: 'Invalid device_id' });
         }
-        if (req.body?.pokemonGoName !== undefined && req.body?.pokemonGoName !== null && !pokemonGoName) {
+        // The web form sends an empty string for optional fields the trainer skipped.
+        if (req.body?.pokemonGoName != null && req.body.pokemonGoName !== '' && !pokemonGoName) {
             return res.status(400).json({ message: 'Invalid pokemonGoName' });
         }
         if (trainerCode && !TRAINER_CODE_RE.test(trainerCode)) {
@@ -197,7 +198,7 @@ router.post('/register', async (req, res, next) => {
         if (req.body?.allowLocation !== undefined && typeof req.body.allowLocation !== 'boolean') {
             return res.status(400).json({ message: 'allowLocation must be boolean' });
         }
-        if (req.body?.location !== undefined && req.body?.location !== null && !location) {
+        if (req.body?.location != null && req.body.location !== '' && !location) {
             return res.status(400).json({ message: 'Invalid location' });
         }
         if (!coordResult.ok) {

@@ -147,6 +147,30 @@ describe('authentication service integration', () => {
     });
   });
 
+  test.each(['', 'TrainerGO'])('web signup accepts an empty city with Pokémon GO name "%s"', async (pokemonGoName) => {
+    const registration = await registerUser({
+      pokemonGoName, trainerCode: '', location: '', coordinates: null, allowLocation: false
+    });
+    expect(registration.status).toBe(201);
+    expect(registration.body).toMatchObject({
+      username: validLoginId, pokemonGoName: pokemonGoName || null, location: null, trainerCode: null
+    });
+    const session = await request(app).get('/auth/account/security').set('Cookie', registration.headers['set-cookie']);
+    expect(session.status).toBe(200);
+    expect(session.body.email).toBe(validEmail);
+  });
+
+  test.each([
+    ['pokemonGoName', false],
+    ['pokemonGoName', 'a'.repeat(65)],
+    ['location', 0],
+    ['location', 'a'.repeat(256)]
+  ])('web signup still rejects invalid %s values', async (field, value) => {
+    const registration = await registerUser({ [field]: value });
+    expect(registration.status).toBe(400);
+    expect(registration.body.message).toBe(`Invalid ${field}`);
+  });
+
   test('registration cookies can refresh the new session without a login', async () => {
     const registration = await registerUser();
     const refreshed = await request(app)
